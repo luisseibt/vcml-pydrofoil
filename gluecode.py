@@ -128,15 +128,25 @@ def pydrofoil_cpu_pc(i):
 @ffi.def_extern()
 def pydrofoil_set_interrupt_pending(i, value):
     cpu = ffi.from_handle(i)
+    
+    # 1. Dynamically adapt to RV32 or RV64 to prevent the crash
+    bit_size = 64 if cpu.rv64 else 32
+    
+    # 2. Use your original bit-shift logic to hit the correct interrupt pin
     if value > 0:
-        cpu.cpu.write_register('mip', _pydrofoil.bitvector(64, 1) << value)
+        # Shift 1 to the left by 'value' (e.g., 1 << 11 for MEIP)
+        mask = _pydrofoil.bitvector(bit_size, 1) << value
+        cpu.cpu.write_register('mip', mask)
     else:
-        cpu.cpu.write_register('mip', _pydrofoil.bitvector(64, 0))
+        # Clear the register if value is 0
+        cpu.cpu.write_register('mip', _pydrofoil.bitvector(bit_size, 0))
 
+    # 3. Keep your excellent CSR debug prints!
     mstatus = cpu.cpu.lowlevel.read_CSR(0x300)
     mie = cpu.cpu.lowlevel.read_CSR(0x304)
     mip = cpu.cpu.lowlevel.read_CSR(0x344)
-    print("mstatus, mie, mip:", hex(mstatus), hex(mie), hex(mip))
+    print(f"[Python] Interrupt Fired! mstatus: {hex(mstatus)}, mie: {hex(mie)}, mip: {hex(mip)}")
+    
     return 0
 
 @ffi.def_extern()

@@ -2,7 +2,7 @@ CC      = riscv64-unknown-elf-gcc
 OBJCOPY = riscv64-unknown-elf-objcopy
 OBJDUMP = riscv64-unknown-elf-objdump
 
-ARCH    = -march=rv64imac -mabi=lp64 -mcmodel=medany
+ARCH    = -march=rv32imac_zicsr -mabi=ilp32 -mcmodel=medany
 
 CFLAGS  = $(ARCH) -Wall -O2
 LDFLAGS = $(ARCH) -nostdlib -nostartfiles -T link.ld
