@@ -12,6 +12,7 @@ class C:
         self.arg = n
         self.callbacks = None
         self.dma_regions = []  # list of (base_address, size, memory_buffer)
+        self.breakpoints = []  # list of breakpoints
         self.verbosity = True
         self.reset()
 
@@ -23,6 +24,9 @@ class C:
         def pyread(addr):
             addr = int(addr)
             byte_addr = (addr << 3)
+            # if byte_addr == 0x80000000:
+            #     print("[Python] Intercepted read from 0x80000000, returning 0x00028067800022b7")
+            #     return _pydrofoil.bitvector(64, 0x00028067800022b7)
 
             # Check DMA regions first
             for base, size, memory in self.dma_regions:
@@ -35,6 +39,10 @@ class C:
 
             # Fall back to callback
             res = self.read(self._handle, byte_addr, 8, ffi.cast('uint64_t*', self.mem), payload)
+            if res != 0:
+                print(f"\n[PDB] pyread failed! addr: {hex(addr)}, byte_addr: {hex(byte_addr)}")
+                import pdb; pdb.set_trace() 
+            # ------------------------------
             assert res == 0
             return _pydrofoil.bitvector(64, self.mem[0])
         def pywrite(addr, value):
@@ -53,6 +61,11 @@ class C:
 
             # Fall back to callback
             res = self.write(self._handle, byte_addr, 8, value, payload)
+            if res != 0:
+                print(f"\n[PDB] pyread failed! addr: {hex(addr)}, byte_addr: {hex(byte_addr)}")
+                import pdb; pdb.set_trace() 
+            # ------------------------------
+            
             assert res == 0
         self.callbacks = _pydrofoil.Callbacks(mem_read8_intercept=pyread, mem_write8_intercept=pywrite)
 
@@ -75,6 +88,7 @@ class C:
             self.cpu = cls(self.arg)
         self.steps = 0
         self.set_verbosity(self.verbosity)
+        # self.cpu._set_sail_memory_bounds(0x00000000, 0x40000000)
 
 @ffi.def_extern()
 def pydrofoil_allocate_cpu(spec, fn):
@@ -87,7 +101,10 @@ def pydrofoil_allocate_cpu(spec, fn):
     else:
         filename = None
     print("rv64" if rv64 else "rv32")
+    # if not rv64: 
+    #     filename = "/home/seibt/thesis/multicore_test/build/zephyr/zephyr.elf"
     print(filename)
+
 
     all_cpu_handles.append(res := ffi.new_handle(cpu := C(rv64, filename)))
     cpu._handle = res
@@ -102,6 +119,41 @@ def pydrofoil_free_cpu(i):
     return 0
 
 @ffi.def_extern()
+def pydrofoil_cpu_set_pc(i, value):
+    cpu = ffi.from_handle(i)
+    cpu.cpu.write_register('pc', value)
+    cpu.reset()
+    
+    return 0
+
+
+@ffi.def_extern()
+def pydrofoil_cpu_pc(i):
+    cpu = ffi.from_handle(i)
+    return cpu.cpu.read_register('pc')
+
+@ffi.def_extern()
+def pydrofoil_cpu_set_breakpoint(i, addr):
+    cpu = ffi.from_handle(i)
+    
+    if addr in cpu.breakpoints:
+        return 0
+    
+    cpu.breakpoints.append(addr)
+    return 0
+
+@ffi.def_extern()
+def pydrofoil_cpu_remove_breakpoint(i, addr):
+    cpu = ffi.from_handle(i)
+
+    try:
+        cpu.breakpoints.remove(addr)
+        return 0
+    except ValueError:
+        return 1
+
+
+@ffi.def_extern()
 def pydrofoil_cpu_set_ram_read_write_callback(i, read_cb, write_cb, payload):
     cpu = ffi.from_handle(i)
     cpu._set_callbacks(read_cb, write_cb, payload)
@@ -111,9 +163,18 @@ def pydrofoil_cpu_set_ram_read_write_callback(i, read_cb, write_cb, payload):
 @ffi.def_extern()
 def pydrofoil_cpu_simulate(i, steps):
     cpu = ffi.from_handle(i)
-    for i in range(steps):
+    cpu.steps = 0
+
+    for _ in range(steps):
+
+        if cpu.breakpoints: # Only if the breakpoint list is not empty, read the pc
+            pc_val = cpu.cpu.read_register('pc')
+
+            if pc_val in cpu.breakpoints: # Check if the pc is in the list
+                return cpu.steps # return if it is
+
         cpu.step()
-    return steps
+    return cpu.steps
 
 @ffi.def_extern()
 def pydrofoil_cpu_cycles(i):
@@ -121,9 +182,14 @@ def pydrofoil_cpu_cycles(i):
     return cpu.steps
 
 @ffi.def_extern()
-def pydrofoil_cpu_pc(i):
+def pydrofoil_cpu_read_reg(i, name):
     cpu = ffi.from_handle(i)
-    return cpu.cpu.read_register('pc')
+    try:
+        reg_name = ffi.string(name).decode('utf-8')
+        return cpu.cpu.read_register(reg_name)
+    except ValueError:
+        print("Register " + reg_name + " not found")
+        return 1
 
 @ffi.def_extern()
 def pydrofoil_set_interrupt_pending(i, value):
@@ -141,12 +207,10 @@ def pydrofoil_set_interrupt_pending(i, value):
         # Clear the register if value is 0
         cpu.cpu.write_register('mip', _pydrofoil.bitvector(bit_size, 0))
 
-    # 3. Keep your excellent CSR debug prints!
-    mstatus = cpu.cpu.lowlevel.read_CSR(0x300)
-    mie = cpu.cpu.lowlevel.read_CSR(0x304)
-    mip = cpu.cpu.lowlevel.read_CSR(0x344)
-    print(f"[Python] Interrupt Fired! mstatus: {hex(mstatus)}, mie: {hex(mie)}, mip: {hex(mip)}")
-    
+    #mstatus = cpu.cpu.lowlevel.read_CSR(0x300)
+    #mie = cpu.cpu.lowlevel.read_CSR(0x304)
+    #mip = cpu.cpu.lowlevel.read_CSR(0x344)
+    #print("value, mstatus, mie, mip:", value, hex(mstatus), hex(mie), hex(mip))
     return 0
 
 @ffi.def_extern()
@@ -162,10 +226,15 @@ def pydrofoil_cpu_set_verbosity(i, v):
     return 0
 
 @ffi.def_extern()
-def pydrofoil_cpu_set_pc(i, val):
+def pydrofoil_cpu_write_reg(i, name, val):
     cpu = ffi.from_handle(i)
-    cpu.cpu.write_register('pc', val)
-    return 0
+    reg_name = ffi.string(name).decode('utf-8')
+    try:
+        cpu.cpu.write_register(reg_name, val)
+        return 0
+    except ValueError:
+        print("Register " + reg_name + " not found")
+        return 1
 
 @ffi.def_extern()
 def pydrofoil_cpu_set_dma_region(i, base_address, size, memory):
