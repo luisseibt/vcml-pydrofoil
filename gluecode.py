@@ -89,6 +89,7 @@ class C:
         self.steps = 0
         self.set_verbosity(self.verbosity)
         # self.cpu._set_sail_memory_bounds(0x00000000, 0x40000000)
+        self.cpu.write_register('pc', 0x80002000)
 
 @ffi.def_extern()
 def pydrofoil_allocate_cpu(spec, fn):
@@ -101,8 +102,6 @@ def pydrofoil_allocate_cpu(spec, fn):
     else:
         filename = None
     print("rv64" if rv64 else "rv32")
-    # if not rv64: 
-    #     filename = "/home/seibt/thesis/multicore_test/build/zephyr/zephyr.elf"
     print(filename)
 
 
