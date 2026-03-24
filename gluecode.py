@@ -50,6 +50,10 @@ class C:
             byte_addr = (addr << 3)
             value = int(value)
 
+            if 0x02000000 <= byte_addr <= 0x0200FFFF:
+                print(f"\n[PYDROFOIL TRAP] CLINT WRITE! addr: {hex(addr)}, byte_addr: {hex(byte_addr)}, val: {hex(value)}")
+            # ----------------------------
+
             # Check DMA regions first
             for base, size, memory in self.dma_regions:
                 if base <= byte_addr < base + size:
@@ -88,8 +92,23 @@ class C:
             self.cpu = cls(self.arg)
         self.steps = 0
         self.set_verbosity(self.verbosity)
-        # self.cpu._set_sail_memory_bounds(0x00000000, 0x40000000)
+        self.cpu._set_sail_memory_bounds(0x00000000, 0x100000000)
         self.cpu.write_register('pc', 0x80002000)
+    
+    def set_hartid(self, hartid):
+        try:
+            self.cpu.write_register("mhartid", hartid)
+            print(f"[Python] Successfully set mhartid to {hartid}")
+        except Exception as e:
+            print(f"[Python Error] Failed to set mhartid: {e}")
+        print(f"hardid in python: {self.cpu.read_register('mhartid')}")
+
+
+@ffi.def_extern()
+def pydrofoil_set_hartid(handle, hartid):
+    cpu = ffi.from_handle(handle)
+    cpu.set_hartid(hartid)
+    return 0
 
 @ffi.def_extern()
 def pydrofoil_allocate_cpu(spec, fn):

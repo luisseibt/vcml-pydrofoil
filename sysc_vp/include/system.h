@@ -30,7 +30,10 @@ enum : mwr::u64 {
   UART0_HI = UART0_LO + 0x1000 - 1,
 
   PLIC_LO = 0x80021000,
-  PLIC_HI = PLIC_LO + 0x202000 -1
+  PLIC_HI = PLIC_LO + 0x202000 -1,
+
+  CLINT_LO = 0x80400000,
+  CLINT_HI = CLINT_LO + 0x10000 - 1 // 64KB large
 };
 
 
@@ -49,6 +52,7 @@ class system : public vcml::system {
   vcml::property<range> bram;
   vcml::property<range> addr_uart0;
   vcml::property<range> addr_plic;
+  vcml::property<range> addr_clint;
   vcml::property<int>   irq_uart0;
 
   system(const sc_core::sc_module_name &nm);
@@ -60,6 +64,7 @@ class system : public vcml::system {
 
  private:
   PydrofoilCore m_core;
+  PydrofoilCore m_core2;
 
   vcml::generic::bus     m_bus;
   vcml::generic::memory  m_ram;
@@ -76,6 +81,7 @@ class system : public vcml::system {
   vcml::serial::nrf51  m_uart0;
   vcml::riscv::plic    m_plic;
   UartInjector         m_uart_injector;
+  vcml::riscv::clint   m_clint;
 
   void inject_data(sc_core::sc_time period);
 };

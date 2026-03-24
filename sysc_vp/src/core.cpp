@@ -2,7 +2,7 @@
 #include <cstdio>
 #include "riscv_arch.h"
 
-PydrofoilCore::PydrofoilCore(const sc_core::sc_module_name& name, const char* core_type):
+PydrofoilCore::PydrofoilCore(const sc_core::sc_module_name& name, const char* core_type, uint64_t hart_id):
     vcml::processor(name,"riscv"),
     elf("elf",""),
     arch_name("arch_name","rv64"),
@@ -34,7 +34,7 @@ PydrofoilCore::PydrofoilCore(const sc_core::sc_module_name& name, const char* co
     }
     task_cv.notify_one(); // notify the waiting thread
     done.get(); // Wait for the result
-
+    m_hart_id = hart_id,
     set_verbosity(verbosity.get());
 
     for (size_t i = 0; i < core_arch.reg_number(); ++i) 
@@ -84,10 +84,14 @@ PydrofoilCore::~PydrofoilCore()
 
 void PydrofoilCore::notify_pending_irq(bool set){
     uint32_t mip_val;
-    if(irq_num == MEIP)
+   if(irq_num == MEIP)
         mip_val = set ? (MEIP_BIT) : 0;
     else if(irq_num == SEIP)
         mip_val = set ? (SEIP_BIT) : 0;
+    else if(irq_num == MSIP)
+        mip_val = set ? (MSIP_BIT) : 0; // Add this!
+    else if(irq_num == MTIP)
+        mip_val = set ? (MTIP_BIT) : 0; // Add this!
 
     PythonTask task;
     task.py_funct = Funct::SetMIP;
@@ -101,6 +105,8 @@ void PydrofoilCore::notify_pending_irq(bool set){
     task_cv.notify_one(); // notify the waiting thread
     done.get(); // Wait for the result
 }
+
+// maybe here incorrect 
 
 
 void PydrofoilCore::interrupt(size_t irq, bool set) 
@@ -202,6 +208,7 @@ void PydrofoilCore::check_for_dmi_regions()
 // Called from a coroutine
 void PydrofoilCore::simulate(size_t cycles)
 {
+    std::cout << "-----------------------------------------------------------------------------------------hart id withid: " << m_hart_id << std::endl;   
     if(is_irq_pending.has_value()){
         notify_pending_irq(is_irq_pending.value());
         is_irq_pending.reset();
@@ -210,6 +217,7 @@ void PydrofoilCore::simulate(size_t cycles)
     PythonTask task;
     task.py_funct = Funct::Simulate;
     task.arg = step ? 1 : cycles;
+    // task.arg = (size_t)1;
     std::future<uint64_t> done = task.result.get_future();
 
     {
@@ -310,10 +318,33 @@ vcml::u64 PydrofoilCore::cycle_count() const
 }
 
 
+// void PydrofoilCore::reset() 
+// {
+//     //pydrofoil_cpu_reset(cpu);
+// }
+
 void PydrofoilCore::reset() 
 {
     //pydrofoil_cpu_reset(cpu);
+    // 1. Run the standard VCML reset (clears PC, registers, etc.)
+    // vcml::processor::reset();
+
+    // 2. Force the Hart ID again
+    // This ensures that even if the Python object was recreated, 
+    // it gets the correct ID before execution starts.
+    PythonTask task;
+    task.py_funct = Funct::SetHartId;
+    task.arg = m_hart_id; // Use the member variable we saved
+    
+    std::future<uint64_t> done = task.result.get_future();
+    {
+        std::lock_guard lock(task_mutex);
+        task_queue.push(std::move(task));
+    }
+    task_cv.notify_one();
+    done.get(); // Wait for confirmation
 }
+
 
 /* How it would look like without the std::future
    Pros: faster (see profiling)
@@ -343,6 +374,8 @@ void PydrofoilCore::set_verbosity(bool value)
 {
     PythonTask task;
     task.py_funct = Funct::SetVerbosity;
+    // ATTENTION HACK HERE, NOT CLEAN
+    value = true;
     task.arg = (bool)value;
     std::future<uint64_t> done = task.result.get_future();
 

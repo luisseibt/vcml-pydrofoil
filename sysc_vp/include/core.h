@@ -11,12 +11,17 @@
 
 enum : size_t {
     MEIP = 0, //irq for machine-level external interrupts
-    SEIP = 1  //irq for supervisor-level external interrupts
+    SEIP = 1,  //irq for supervisor-level external interrupts
+    MSIP = 2, // NEW: irq for machine-level software interrupts (IPIs for SMP!)
+    MTIP = 3  // NEW: irq for machine-level timer interrupts
+
 };
 
 enum : size_t {
     MEIP_BIT = 11, //interrupt-pending bit for machine-level external interrupts
-    SEIP_BIT = 9   //interrupt-pending bit for supervisor-level external interrupts
+    SEIP_BIT = 9,   //interrupt-pending bit for supervisor-level external interrupts
+    MSIP_BIT = 3,  // NEW: RISC-V standard bit for Machine Software Interrupts
+    MTIP_BIT = 7   // NEW: RISC-V standard bit for Machine Timer Interrupts
 };
 
 
@@ -28,7 +33,7 @@ class PydrofoilCore : public vcml::processor{
         vcml::property<std::string> arch_name;
         vcml::property<bool> verbosity;
 
-        PydrofoilCore(const sc_core::sc_module_name& name,const char* cpu_type);
+        PydrofoilCore(const sc_core::sc_module_name& name,const char* cpu_type, uint64_t hart_id);
         ~PydrofoilCore();
 
         void* cpu;
@@ -94,6 +99,7 @@ class PydrofoilCore : public vcml::processor{
 
         void set_verbosity(bool value); 
         void python_worker_loop();
+        uint64_t m_hart_id;
         void test_reg_access(size_t regno);
 
         void handle_breakpoint_hit();
