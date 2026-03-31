@@ -4,7 +4,7 @@ import re
 def decode_log(filepath):
     output = ""
     # This regex looks for lines containing our UART address and captures the hex value at the end
-    pattern = re.compile(r"mem\[0x8002051[cC]\] <- 0x([0-9a-fA-F]+)")
+    pattern = re.compile(r"mem\[0x8040051[cC]\] <- 0x([0-9a-fA-F]+)")
 
     try:
         with open(filepath, 'r') as f:
