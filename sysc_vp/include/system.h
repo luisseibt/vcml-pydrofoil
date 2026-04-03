@@ -38,11 +38,15 @@ enum : mwr::u64 {
   // 4. Move Framebuffer safely past the PLIC
   FB0MEM_LO = 0x80800000,
   FB0MEM_HI = FB0MEM_LO + 0x400000 - 1, // Ends at 0x809FFFFF
+
+  VIRTIO0_LO = 0x80D00000,
+  VIRTIO0_HI = VIRTIO0_LO + 0x1000 - 1, // Ends at 0x80C00FFF
 };
 
 
 enum : mwr::u64 {
-  IRQ_UART0 = 5
+  IRQ_UART0 = 5,
+  IRQ_VIRTIO0 = 16
 };
 
 class system : public vcml::system {
@@ -56,8 +60,10 @@ class system : public vcml::system {
   vcml::property<range> bram;
   vcml::property<range> addr_uart0;
   vcml::property<range> addr_plic;
-  vcml::property<int>   irq_uart0;
+  vcml::property<int> irq_uart0;
+  vcml::property<int> irq_virtio0;
   vcml::property<range> addr_fb0mem;
+  vcml::property<range> addr_virtio0;
 
   system(const sc_core::sc_module_name &nm);
   virtual ~system();
@@ -87,6 +93,9 @@ class system : public vcml::system {
   UartInjector         m_uart_injector;
   vcml::generic::fbdev m_fb0;
   vcml::generic::memory m_fb0mem;
+
+  vcml::virtio::mmio m_virtio0;
+  vcml::virtio::input m_virtio_input;
 
   void inject_data(sc_core::sc_time period);
 };

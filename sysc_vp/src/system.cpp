@@ -7,6 +7,8 @@ system::system(const sc_core::sc_module_name &nm)
     addr_uart0("addr_uart0", {UART0_LO, UART0_HI}),
     addr_plic("addr_plic", {PLIC_LO, PLIC_HI}),
     addr_fb0mem("addr_fb0mem", { FB0MEM_LO, FB0MEM_HI }),
+    addr_virtio0("addr_virtio0", { VIRTIO0_LO, VIRTIO0_HI }),
+    irq_virtio0("irq_virtio0", IRQ_VIRTIO0),
     irq_uart0("irq_uart0", IRQ_UART0),
     
     m_core("core","rv32"),
@@ -21,7 +23,9 @@ system::system(const sc_core::sc_module_name &nm)
     m_plic("plic"),
     m_uart_injector("uart_injector"), 
     m_fb0("fb0"),
-    m_fb0mem("fb0_mem", addr_fb0mem.get().length()), 
+    m_fb0mem("fb0_mem", addr_fb0mem.get().length()),   
+    m_virtio0("virtio0"),
+    m_virtio_input("virtio_input"),
     m_fb0fps("fb0fps", 24 * mwr::Hz) {
 
     tlm_bind(m_bus, m_loader, "insn");
@@ -35,6 +39,8 @@ system::system(const sc_core::sc_module_name &nm)
 
     tlm_bind(m_bus, m_core, "insn");
     tlm_bind(m_bus, m_core, "data");
+    tlm_bind(m_bus, m_virtio0, "in", addr_virtio0);
+    tlm_bind(m_bus, m_virtio0, "out");
 
     clk_bind(m_clock_cpu, "clk", m_core, "clk");
     clk_bind(m_clock_cpu, "clk", m_ram, "clk");
@@ -45,7 +51,7 @@ system::system(const sc_core::sc_module_name &nm)
     clk_bind(m_clock_cpu, "clk", m_uart0, "clk");
     clk_bind(m_clock_cpu, "clk", m_fb0mem, "clk");
     clk_bind(m_fb0fps, "clk", m_fb0, "clk");
-
+    clk_bind(m_clock_cpu, "clk", m_virtio0, "clk");
 
     gpio_bind(m_reset, "rst", m_core, "rst");
     gpio_bind(m_reset, "rst", m_bus, "rst");
@@ -56,6 +62,8 @@ system::system(const sc_core::sc_module_name &nm)
     gpio_bind(m_reset, "rst", m_uart0, "rst");
     gpio_bind(m_reset, "rst", m_fb0, "rst");
     gpio_bind(m_reset, "rst", m_fb0mem, "rst");
+    gpio_bind(m_reset, "rst", m_virtio0, "rst");
+
 
     // Connect the uart irq to the plic (target socket)
     gpio_bind(m_uart0, "irq", m_plic, "irqs", IRQ_UART0);
@@ -66,6 +74,11 @@ system::system(const sc_core::sc_module_name &nm)
 
     m_uart_injector.uart_tx.bind(m_uart0.serial_rx);
     m_uart0.serial_tx.stub();
+
+    gpio_bind(m_virtio0, "irq", m_plic, "irqs", irq_virtio0);
+
+    // VIRTIO
+    virtio_bind(m_virtio0, "virtio_out", m_virtio_input, "virtio_in");
     }
 
 system::~system() {
