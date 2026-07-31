@@ -36,6 +36,7 @@ PydrofoilCore::PydrofoilCore(const sc_core::sc_module_name& name, const char* co
     done.get(); // Wait for the result
     m_hart_id = hart_id,
     set_verbosity(verbosity.get());
+    std::cout << "Verbosity: " << verbosity.get() << std::endl; // <-- Fixed stdd to std
 
     for (size_t i = 0; i < core_arch.reg_number(); ++i) 
         define_cpureg_rw(i, core_arch.get_regs_ptr()[i].gdb_name, core_arch.word_size());
@@ -375,7 +376,7 @@ void PydrofoilCore::set_verbosity(bool value)
     PythonTask task;
     task.py_funct = Funct::SetVerbosity;
     // ATTENTION HACK HERE, NOT CLEAN
-    value = true;
+    value = this->verbosity;
     task.arg = (bool)value;
     std::future<uint64_t> done = task.result.get_future();
 

@@ -20,7 +20,8 @@ system::system(const sc_core::sc_module_name &nm)
     m_uart0("uart0"),
     m_plic("plic"),
     m_uart_injector("uart_injector"),
-    m_clint("clint")
+    m_clint("clint"),
+    m_term("term")
     {
 
     tlm_bind(m_bus, m_loader, "insn");
@@ -63,8 +64,8 @@ system::system(const sc_core::sc_module_name &nm)
     //gpio_bind(m_core, "irq", m_plic, "irqt"); // is this correct? does gpio bind work with arrays?
     m_plic.irqt[0].bind(m_core.irq[0]);
 
-    m_uart_injector.uart_tx.bind(m_uart0.serial_rx);
-    m_uart0.serial_tx.stub();
+    m_uart_injector.uart_tx.stub();
+    // m_uart0.serial_tx.stub();
 
     // Wire CLINT software interrupt 0 to Core 0
     m_clint.irq_sw[0].bind(m_core.irq[MSIP]); // MSIP is the standard RISC-V bit for software interrupts
@@ -76,6 +77,8 @@ system::system(const sc_core::sc_module_name &nm)
     // This allows Zephyr to preempt threads using k_msleep()
     m_clint.irq_timer[0].bind(m_core.irq[MTIP]);
     m_clint.irq_timer[1].bind(m_core2.irq[MTIP]);
+    serial_bind(m_term, "serial_tx", m_uart0, "serial_rx");
+    serial_bind(m_term, "serial_rx", m_uart0, "serial_tx");
 }
 
 system::~system() {

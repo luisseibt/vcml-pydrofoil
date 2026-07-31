@@ -82,6 +82,7 @@ class system : public vcml::system {
   vcml::riscv::plic    m_plic;
   UartInjector         m_uart_injector;
   vcml::riscv::clint   m_clint;
+  vcml::serial::terminal m_term;
 
   void inject_data(sc_core::sc_time period);
 };
